@@ -626,8 +626,8 @@ window.addEventListener('load',()=>{ScrollTrigger.refresh();positionScribble();}
 })();
 
 // ---------- Vídeos do YouTube em órbita 3D (independente do GSAP) ----------
-// Entrada: um print real do canal (tema escuro) deita devagar, a "câmera" vai até
-// cada vídeo, a capa sobe ainda deitada, fica reta e voa até a órbita.
+// Entrada: um print real do canal (tema escuro) aparece de pé, deita e desce devagar
+// até cada vídeo; a capa sobe ainda deitada, fica reta e voa até a órbita.
 (function(){
   const orbit=document.querySelector('.orbit');
   if(!orbit)return;
@@ -679,42 +679,47 @@ window.addEventListener('load',()=>{ScrollTrigger.refresh();positionScribble();}
   let cam={x:0,y:0,tilt:0,s:0.8};
   function setCam(c){page.style.transform='translate3d('+c.x.toFixed(1)+'px,'+c.y.toFixed(1)+'px,0) rotateX('+c.tilt.toFixed(2)+'deg) scale('+c.s.toFixed(3)+')';}
   function lerpCam(a,b,t){return {x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t,tilt:a.tilt+(b.tilt-a.tilt)*t,s:a.s+(b.s-a.s)*t};}
-  // acha a posição da câmera que deixa a capa no centro da órbita (mede e corrige 3 vezes)
-  function aimAt(card,s){
-    const c={x:cam.x,y:cam.y,tilt:TILT,s:s};
-    const orc=orbit.getBoundingClientRect(),ox=orc.left+orc.width/2,oy=orc.top+orc.height*0.55;
-    for(let k=0;k<4;k++){
+  // acha a posição da câmera que deixa a capa no centro e do tamanho certo (mede e corrige)
+  function aimAt(card,tilt,targetW){
+    const c={x:cam.x,y:cam.y,tilt:tilt,s:cam.s};
+    const orc=orbit.getBoundingClientRect(),ox=orc.left+orc.width/2,oy=orc.top+orc.height*0.52;
+    for(let k=0;k<6;k++){
       setCam(c);
-      const r=card.getBoundingClientRect();
+      let r=card.getBoundingClientRect();
+      if(targetW){c.s*=Math.min(Math.max(targetW/r.width,0.6),1.6);setCam(c);r=card.getBoundingClientRect();}
       c.x+=ox-(r.left+r.width/2);c.y+=oy-(r.top+r.height/2);
     }
     setCam(cam);
     return c;
   }
+  const smooth=t=>t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2;
 
   async function runIntro(){
     orbit.classList.add('is-intro');
     items.forEach(el=>{el.style.opacity='0';});
-    // 1) o print do canal aparece de pé e vai deitando devagar, como se descesse
-    const start={x:0,y:-30,tilt:0,s:0.78},lying={x:0,y:10,tilt:TILT,s:0.95};
-    setCam(start);
-    await tween(t=>{page.style.opacity=Math.min(1,t*3);cam=lerpCam(start,lying,t);setCam(cam);},2200,t=>t<.5?2*t*t:1-Math.pow(-2*t+2,2)/2);
-    await wait(250);
+    const orc=orbit.getBoundingClientRect();
+    const tw=Math.min(orc.width*0.3,128); // largura da capa na tela quando a câmera chega nela
+    // 1) o print do canal aparece de pé, mostrando o topo do canal
+    const s0=Math.min(1,orc.width*0.9/page.offsetWidth);
+    const start={x:0,y:(page.offsetHeight*s0-orc.height)/2+10,tilt:0,s:s0};
+    cam=start;setCam(cam);
+    await tween(t=>{page.style.opacity=t;},500);
+    await wait(300);
     for(let i=0;i<cards.length;i++){
       const card=cards[i],el=items[i];
-      // 2) a câmera desliza até o vídeo
-      const from={...cam},to=aimAt(card,1.12);
-      await tween(t=>{cam=lerpCam(from,to,t);setCam(cam);},900);
-      await wait(120);
+      // 2) a página deita e desce devagar até o vídeo
+      const from={...cam},to=aimAt(card,TILT,tw);
+      await tween(t=>{cam=lerpCam(from,to,t);setCam(cam);},i===0?2600:1900,smooth);
+      await wait(150);
       // 3) a capa sobe da página, ainda deitada (mesma perspectiva)
       card.classList.add('is-up');
-      await tween(t=>{card.style.transform='translateZ('+(46*t).toFixed(1)+'px)';},520);
+      await tween(t=>{card.style.transform='translateZ('+(40*t).toFixed(1)+'px)';},560);
       // 4) depois ela gira até ficar reta, de frente
-      await tween(t=>{card.style.transform='translateZ(46px) rotateX('+(-TILT*t).toFixed(1)+'deg)';},560);
-      await wait(100);
+      await tween(t=>{card.style.transform='translateZ(40px) rotateX('+(-TILT*t).toFixed(1)+'deg)';},600);
+      await wait(120);
       // 5) e voa até o lugar dela na órbita
-      const r=card.querySelector('img').getBoundingClientRect(),orc=orbit.getBoundingClientRect(),g=geom(i);
-      const cx=orc.left+orc.width/2+g.x,cy=orc.top+orc.height/2+g.y;
+      const r=card.querySelector('img').getBoundingClientRect(),oc=orbit.getBoundingClientRect(),g=geom(i);
+      const cx=oc.left+oc.width/2+g.x,cy=oc.top+oc.height/2+g.y;
       fly[i]={dx:(r.left+r.width/2)-cx,dy:(r.top+r.height/2)-cy,ds:r.width/(el.offsetWidth*g.s),rot:0,p:1};
       card.style.visibility='hidden';el.style.opacity='1';
       await tween(t=>{fly[i].p=1-t;},800,back);
@@ -722,7 +727,7 @@ window.addEventListener('load',()=>{ScrollTrigger.refresh();positionScribble();}
     // 6) o print some e fica só a órbita
     orbit.classList.remove('is-intro');
     const end={...cam};
-    await tween(t=>{page.style.opacity=1-t;cam={x:end.x*(1-t),y:end.y*(1-t)+60*t,tilt:TILT+14*t,s:end.s*(1-0.15*t)};setCam(cam);},700);
+    await tween(t=>{page.style.opacity=1-t;cam={x:end.x,y:end.y+80*t,tilt:TILT+12*t,s:end.s*(1-0.12*t)};setCam(cam);},700);
     stage.remove();
     intro=false;last=performance.now();
   }
