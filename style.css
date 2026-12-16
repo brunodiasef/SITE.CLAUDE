@@ -556,3 +556,19 @@ html{scrollbar-color:var(--accent) var(--bg);scrollbar-width:thin}
   *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}
   .heroPulse__run,.scrollCue__line:after{animation:none!important}
 }
+
+/* ---------- Melhorias de conteúdo (preços, local, depoimentos) ---------- */
+.pillPrice{margin:4px 0 0;display:flex;flex-direction:column;gap:2px;font-size:13px;color:#55514c}
+.pillPrice b{font-family:var(--font-display);font-weight:400;font-size:28px;letter-spacing:.01em;color:var(--accent)}
+.pillCards article:hover .pillPrice{color:var(--text-dim)}
+.planPrice{margin:-6px 0 22px;font-size:15px;color:var(--text-dim)}
+.planPrice b{color:var(--accent)}
+.contactDetail{font-size:14px;color:var(--text-dim)}
+.contactMap{font-size:12px;font-weight:800;letter-spacing:.12em;color:var(--accent)}
+.testimonialResult{margin:-12px 0 20px;font-size:13px;font-weight:700;letter-spacing:.04em;color:var(--accent)}
+.miniTestimonials{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;margin-top:40px}
+.miniTestimonial{margin:0;padding:26px;border-radius:22px;background:var(--surface);border:1px solid var(--border);display:flex;flex-direction:column;justify-content:space-between;gap:18px}
+.miniTestimonial blockquote{margin:0;font-size:16px;line-height:1.6;color:var(--text)}
+.miniTestimonial figcaption{display:flex;flex-direction:column;gap:4px;font-size:14px}
+.miniTestimonial figcaption span{font-size:12.5px;font-weight:700;color:var(--accent)}
+@media (max-width:850px){.miniTestimonials{grid-template-columns:1fr}}

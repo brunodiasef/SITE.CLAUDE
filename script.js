@@ -179,10 +179,11 @@ document.querySelectorAll('a[href^="#"]').forEach(a=>a.addEventListener('click',
   else target.scrollIntoView({behavior:'smooth'});
 }));
 
+// Antes embaralhava as letras (aparecia "CONSULT7X55A1..." no lugar do texto).
+// Agora o texto entra inteiro, com um leve deslizar.
 function scramble(el,opts){
-  if(!canScramble)return gsap.from(el,{opacity:0,duration:.5});
-  const text=el.dataset.text||(el.dataset.text=el.textContent);
-  return gsap.to(el,Object.assign({duration:1.1,ease:'none',scrambleText:{text,chars:'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789',speed:.55,revealDelay:.15}},opts));
+  const d=(opts&&opts.duration)?Math.min(opts.duration,.7):.6;
+  return gsap.fromTo(el,{opacity:0,y:8},{opacity:1,y:0,duration:d,ease:'power2.out'});
 }
 
 // Prepara traços SVG para "desenhar" (stroke-dashoffset)
@@ -277,7 +278,6 @@ function buildHeroIntro(){
   const scribble=$$('.heroScribble path').map(prepStroke);
   const eyebrow=$('.hero .eyebrow');
   const badgeNum=$('.badge b'),count={v:0};
-  badgeNum.textContent='0';
 
   const tl=gsap.timeline({paused:true,defaults:{ease:'power4.out'},onComplete:()=>carousel.start()});
   tl.from(header,{yPercent:-100,duration:1,ease:'expo.out'},0)
@@ -439,7 +439,7 @@ if(portrait){
 }
 $$('.countUp').forEach(el=>{
   const o={v:0},to=+el.dataset.to;
-  el.textContent='0';
+  // O número real fica no HTML até a contagem começar (Google e leitores de tela leem 26, não 0)
   gsap.to(o,{v:to,duration:1.6,ease:'power2.out',onUpdate:()=>{el.textContent=Math.round(o.v)},scrollTrigger:{trigger:el,start:'top 88%',toggleActions:'play none none none'}});
 });
 const tlWrap=$('.timeline');
@@ -491,7 +491,7 @@ if(tlWrap){
       .fromTo($('p',item),{y:16,opacity:0},{y:0,opacity:1,duration:.6},.6);
     if(tag.dataset.count){
       const o={v:0},to=+tag.dataset.count,suffix=tag.textContent.replace(/^\d+/,'');
-      show.fromTo(o,{v:0},{v:to,duration:.9,ease:'power2.out',onUpdate:()=>{tag.textContent=Math.round(o.v)+suffix}},.45);
+      show.fromTo(o,{v:0},{v:to,immediateRender:false,duration:.9,ease:'power2.out',onUpdate:()=>{tag.textContent=Math.round(o.v)+suffix}},.45);
     }else show.add(scramble(tag,{duration:.8}),.45);
     lights.push({item,on:false,stop:0,show});
   });
