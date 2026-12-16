@@ -624,3 +624,46 @@ let resizeT;
 window.addEventListener('resize',()=>{clearTimeout(resizeT);resizeT=setTimeout(positionScribble,150);});
 window.addEventListener('load',()=>{ScrollTrigger.refresh();positionScribble();});
 })();
+
+// ---------- Vídeos do YouTube em órbita 3D (independente do GSAP) ----------
+(function(){
+  const orbit=document.querySelector('.orbit');
+  if(!orbit)return;
+  const items=[...orbit.querySelectorAll('.orbitItem')];
+  const reduce=window.matchMedia('(prefers-reduced-motion: reduce)');
+  if(reduce.matches){orbit.classList.add('is-static');return;}
+  let angle=0,paused=false,visible=true,last=performance.now(),raf=0;
+  const speed=Math.PI*2/14; // uma volta a cada 14 s
+  function place(){
+    const w=orbit.clientWidth,rx=Math.min(w*0.42,230),ry=rx*0.28;
+    items.forEach((el,i)=>{
+      const a=angle+i*(Math.PI*2/items.length);
+      const x=Math.cos(a)*rx,depth=Math.sin(a); // depth 1 = frente, -1 = atrás
+      const y=depth*ry;
+      const s=0.72+0.28*(depth+1)/2;
+      el.style.transform='translate3d('+x.toFixed(1)+'px,'+y.toFixed(1)+'px,0) scale('+s.toFixed(3)+')';
+      el.style.zIndex=depth>0?100+Math.round(depth*10):Math.round((depth+1)*10);
+      el.style.filter='brightness('+(0.55+0.45*(depth+1)/2).toFixed(2)+')';
+    });
+  }
+  function tick(now){
+    const dt=Math.min(now-last,64)/1000;last=now;
+    if(!paused&&visible)angle+=speed*dt;
+    place();
+    raf=requestAnimationFrame(tick);
+  }
+  // Pausa ao passar o mouse ou tocar, para dar tempo de escolher a capa
+  orbit.addEventListener('pointerenter',()=>{paused=true});
+  orbit.addEventListener('pointerleave',()=>{paused=false});
+  orbit.addEventListener('focusin',()=>{paused=true});
+  orbit.addEventListener('focusout',()=>{paused=false});
+  orbit.addEventListener('touchstart',()=>{paused=true},{passive:true});
+  orbit.addEventListener('touchend',()=>{setTimeout(()=>{paused=false},2500)},{passive:true});
+  if('IntersectionObserver' in window){
+    const io=new IntersectionObserver(es=>{visible=es[0].isIntersecting},{threshold:0});
+    io.observe(orbit);
+  }
+  reduce.addEventListener&&reduce.addEventListener('change',e=>{if(e.matches){cancelAnimationFrame(raf);orbit.classList.add('is-static');}});
+  place();
+  raf=requestAnimationFrame(tick);
+})();
