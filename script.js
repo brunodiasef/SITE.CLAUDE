@@ -626,9 +626,9 @@ window.addEventListener('load',()=>{ScrollTrigger.refresh();positionScribble();}
 })();
 
 // ---------- Vídeos do YouTube em órbita 3D (independente do GSAP) ----------
-// Entrada: um print real do canal (tema escuro) aparece de pé, deita e desce até cada
-// vídeo; a capa sobe, vira de frente e voa até a órbita num movimento só, enquanto a
-// câmera já segue para o próximo vídeo.
+// Entrada: um print real do canal (tema escuro) abre no topo, com o banner, e a câmera
+// desce sem parar: acelera entre os vídeos e freia perto de cada um. A capa sobe e vira
+// de frente ao mesmo tempo e entra direto na órbita, que já começa a girar.
 (function(){
   const orbit=document.querySelector('.orbit');
   if(!orbit)return;
@@ -639,7 +639,7 @@ window.addEventListener('load',()=>{ScrollTrigger.refresh();positionScribble();}
   const reduce=window.matchMedia('(prefers-reduced-motion: reduce)');
   if(reduce.matches){orbit.classList.add('is-static');stage&&stage.remove();return;}
 
-  let angle=-Math.PI/2,paused=false,visible=true,intro=!!(stage&&cards.length===items.length),last=performance.now(),raf=0;
+  let landed=0,angle=-Math.PI/2,paused=false,visible=true,intro=!!(stage&&cards.length===items.length),last=performance.now(),raf=0;
   const speed=Math.PI*2/14; // uma volta a cada 14 s
   const fly=items.map(()=>({dx:0,dy:0,ds:1,rot:0,p:0}));
 
@@ -654,13 +654,13 @@ window.addEventListener('load',()=>{ScrollTrigger.refresh();positionScribble();}
       const g=geom(i),f=fly[i],p=f.p;
       const x=g.x+f.dx*p,y=g.y+f.dy*p,s=g.s*(1+(f.ds-1)*p),z=Math.sin(Math.PI*Math.min(1,(1-p)*1.6))*(f.lift||0);
       el.style.transform='translate3d('+x.toFixed(1)+'px,'+y.toFixed(1)+'px,'+z.toFixed(1)+'px) rotateX('+(f.rot*Math.pow(p,1.4)).toFixed(1)+'deg) scale('+s.toFixed(3)+')';
-      el.style.zIndex=intro?200:(g.depth>0?100+Math.round(g.depth*10):Math.round((g.depth+1)*10));
-      el.style.filter='brightness('+(intro&&p>0?1:(0.55+0.45*(g.depth+1)/2)).toFixed(2)+')';
+      el.style.zIndex=p>0?200:(g.depth>0?100+Math.round(g.depth*10):Math.round((g.depth+1)*10));
+      el.style.filter='brightness('+(p>0?1:(0.55+0.45*(g.depth+1)/2)).toFixed(2)+')';
     });
   }
   function tick(now){
     const dt=Math.min(now-last,64)/1000;last=now;
-    if(!paused&&visible&&!intro)angle+=speed*dt;
+    if(!paused&&visible&&(!intro||landed>0))angle+=speed*dt;
     place();
     raf=requestAnimationFrame(tick);
   }
@@ -695,36 +695,62 @@ window.addEventListener('load',()=>{ScrollTrigger.refresh();positionScribble();}
   }
   const smooth=t=>t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2;
 
-  async function runIntro(){
-    orbit.classList.add('is-intro');
-    items.forEach(el=>{el.style.opacity='0';});
-    const orc=orbit.getBoundingClientRect();
-    const tw=Math.min(orc.width*0.4,170); // câmera bem perto: a capa fica grande na tela
-    // 1) o print do canal aparece de pé, mostrando o topo do canal
-    const s0=Math.min(1,orc.width*0.9/page.offsetWidth);
-    cam={x:0,y:(page.offsetHeight*s0-orc.height)/2+10,tilt:0,s:s0};setCam(cam);
-    await tween(t=>{page.style.opacity=t;},400);
-    const flights=[];
-    for(let i=0;i<cards.length;i++){
-      const card=cards[i],el=items[i];
-      // 2) a página deita e desce até o vídeo (na 1ª vez mais devagar; depois a câmera já vem andando)
-      const from={...cam},to=aimAt(card,TILT,tw);
-      await tween(t=>{cam=lerpCam(from,to,t);setCam(cam);},i===0?1900:1050,smooth);
-      // 3) num movimento só: a capa sobe, vai virando de frente e voa até a órbita
-      const r=card.querySelector('img').getBoundingClientRect(),oc=orbit.getBoundingClientRect(),g=geom(i);
-      const cx=oc.left+oc.width/2+g.x,cy=oc.top+oc.height/2+g.y;
-      fly[i]={dx:(r.left+r.width/2)-cx,dy:(r.top+r.height/2)-cy,ds:r.width/(el.offsetWidth*g.s),rot:cam.tilt,lift:90,p:1};
-      card.style.visibility='hidden';el.style.opacity='1';
-      flights.push(tween(t=>{fly[i].p=1-t;},1150,smooth));
-      // e a câmera já parte para o próximo vídeo enquanto esta capa sobe
-    }
-    // 4) o print some enquanto a última capa entra na órbita
-    orbit.classList.remove('is-intro');
-    const end={...cam};
-    flights.push(tween(t=>{page.style.opacity=1-t;cam={x:end.x,y:end.y+60*t,tilt:TILT+10*t,s:end.s*(1-0.1*t)};setCam(cam);},800,smooth));
-    await Promise.all(flights);
-    stage.remove();
-    intro=false;last=performance.now();
+  // curva de velocidade: acelera no meio e freia perto do vídeo, mas nunca chega a zero
+  const glide=t=>0.35*t+0.65*(t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2);
+  const smoothFly=t=>t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2;
+
+  function runIntro(){
+    return new Promise(done=>{
+      orbit.classList.add('is-intro','is-masked');
+      items.forEach(el=>{el.style.opacity='0';});
+      const orc=orbit.getBoundingClientRect();
+      const tw=Math.min(orc.width*0.4,170); // câmera bem perto: a capa fica grande na tela
+      // pontos da câmera: topo do canal (banner com a foto) e depois cada vídeo
+      const s0=Math.min(1,orc.width*0.92/page.offsetWidth);
+      const K=[{x:0,y:(page.offsetHeight*s0-orc.height)/2+orc.height*0.12,tilt:0,s:s0}];
+      cam=K[0];
+      cards.forEach(card=>{const k=aimAt(card,TILT,tw);K.push(k);cam=k;});
+      const last=K[K.length-1];
+      K.push({x:last.x,y:last.y-orc.height*0.9,tilt:TILT+8,s:last.s*0.92}); // segue descendo enquanto some
+      cam=K[0];setCam(cam);
+      const dur=[2300,1900,1900,1300];   // duração de cada trecho da câmera (ms)
+      const HOLD=500,FADE=300,FLY=1300,LIFT_AT=0.8;
+      const fired=cards.map(()=>false);let t0=null;
+      function launch(i){
+        const card=cards[i],el=items[i];
+        const r=card.querySelector('img').getBoundingClientRect(),oc=orbit.getBoundingClientRect(),g=geom(i);
+        fly[i]={dx:(r.left+r.width/2)-(oc.left+oc.width/2+g.x),dy:(r.top+r.height/2)-(oc.top+oc.height/2+g.y),ds:r.width/(el.offsetWidth*g.s),rot:cam.tilt,lift:90,p:1};
+        card.style.visibility='hidden';el.style.opacity='1';
+        const st=performance.now();
+        (function step(now){
+          const t=Math.min((now-st)/FLY,1);fly[i].p=1-smoothFly(t);
+          if(t<1)requestAnimationFrame(step);
+          else{landed++;if(landed===1)orbit.classList.remove('is-intro');}
+        })(st);
+      }
+      function frame(now){
+        if(t0===null)t0=now;
+        const el=now-t0;
+        page.style.opacity=Math.min(1,el/FADE);
+        let tt=el-FADE-HOLD,seg=0;
+        if(tt>0){
+          while(seg<dur.length&&tt>dur[seg]){tt-=dur[seg];seg++;}
+          if(seg<dur.length){
+            const u=tt/dur[seg];
+            cam=lerpCam(K[seg],K[seg+1],glide(u));setCam(cam);
+            // a capa começa a subir quando a câmera ainda está chegando nela
+            if(seg<cards.length&&u>=LIFT_AT&&!fired[seg]){fired[seg]=true;launch(seg);}
+            if(seg===dur.length-1)page.style.opacity=1-u;
+          }else{
+            cards.forEach((c,i)=>{if(!fired[i]){fired[i]=true;launch(i);}});
+            page.style.opacity=0;
+            if(landed>=cards.length){orbit.classList.remove('is-intro','is-masked');stage.remove();intro=false;done();return;}
+          }
+        }
+        requestAnimationFrame(frame);
+      }
+      requestAnimationFrame(frame);
+    });
   }
 
   // Pausa ao passar o mouse ou tocar, para dar tempo de escolher a capa
@@ -736,7 +762,7 @@ window.addEventListener('load',()=>{ScrollTrigger.refresh();positionScribble();}
   orbit.addEventListener('touchend',()=>{setTimeout(()=>{paused=false},2500)},{passive:true});
 
   function finishNow(){ // se algo der errado, mostra a órbita pronta
-    intro=false;orbit.classList.remove('is-intro');stage&&stage.remove();
+    intro=false;orbit.classList.remove('is-intro','is-masked');stage&&stage.remove();
     items.forEach((el,i)=>{el.style.opacity='1';fly[i].p=0;});
   }
   if('IntersectionObserver' in window){
