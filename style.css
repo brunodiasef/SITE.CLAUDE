@@ -561,8 +561,13 @@ html{scrollbar-color:var(--accent) var(--bg);scrollbar-width:thin}
 .pillPrice{margin:4px 0 0;display:flex;flex-direction:column;gap:2px;font-size:13px;color:#55514c}
 .pillPrice b{font-family:var(--font-display);font-weight:400;font-size:28px;letter-spacing:.01em;color:var(--accent)}
 .pillCards article:hover .pillPrice{color:var(--text-dim)}
-.planPrice{margin:-6px 0 22px;font-size:15px;color:var(--text-dim)}
-.planPrice b{color:var(--accent)}
+.pillPrice small{font-size:11px;font-weight:800;letter-spacing:.12em;text-transform:uppercase}
+.planList{list-style:none;margin:-4px 0 26px;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;max-width:520px}
+.planList li{display:flex;flex-direction:column;gap:2px;padding:14px 16px;border-radius:16px;background:rgba(20,21,25,.72);border:1px solid var(--border)}
+.planList small{font-size:10.5px;font-weight:900;letter-spacing:.14em;color:var(--text-dim2)}
+.planList b{font-family:var(--font-display);font-weight:400;font-size:26px;color:var(--accent)}
+.planList span{font-size:12px;color:var(--text-dim)}
+@media (max-width:520px){.planList{grid-template-columns:1fr}}
 .contactDetail{font-size:14px;color:var(--text-dim)}
 .contactMap{font-size:12px;font-weight:800;letter-spacing:.12em;color:var(--accent)}
 .testimonialResult{margin:-12px 0 20px;font-size:13px;font-weight:700;letter-spacing:.04em;color:var(--accent)}
