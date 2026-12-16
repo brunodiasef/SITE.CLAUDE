@@ -626,32 +626,89 @@ window.addEventListener('load',()=>{ScrollTrigger.refresh();positionScribble();}
 })();
 
 // ---------- Vídeos do YouTube em órbita 3D (independente do GSAP) ----------
+// Entrada: a página do canal aparece deitada, a "câmera" vai até cada vídeo,
+// ele se levanta e voa até a órbita em volta do símbolo do YouTube.
 (function(){
   const orbit=document.querySelector('.orbit');
   if(!orbit)return;
   const items=[...orbit.querySelectorAll('.orbitItem')];
+  const stage=orbit.querySelector('.ytStage');
+  const page=stage&&stage.querySelector('.ytPage');
+  const cards=stage?[...stage.querySelectorAll('.ytCard')]:[];
   const reduce=window.matchMedia('(prefers-reduced-motion: reduce)');
-  if(reduce.matches){orbit.classList.add('is-static');return;}
-  let angle=0,paused=false,visible=true,last=performance.now(),raf=0;
+  if(reduce.matches){orbit.classList.add('is-static');stage&&stage.remove();return;}
+
+  let angle=-Math.PI/2,paused=false,visible=true,intro=!!(stage&&cards.length===items.length),last=performance.now(),raf=0;
   const speed=Math.PI*2/14; // uma volta a cada 14 s
-  function place(){
+  const fly=items.map(()=>({dx:0,dy:0,ds:1,rot:0,p:0}));
+
+  function geom(i){
     const w=orbit.clientWidth,rx=Math.min(w*0.42,230),ry=rx*0.28;
+    const a=angle+i*(Math.PI*2/items.length);
+    const depth=Math.sin(a);
+    return {x:Math.cos(a)*rx,y:depth*ry,depth,s:0.72+0.28*(depth+1)/2};
+  }
+  function place(){
     items.forEach((el,i)=>{
-      const a=angle+i*(Math.PI*2/items.length);
-      const x=Math.cos(a)*rx,depth=Math.sin(a); // depth 1 = frente, -1 = atrás
-      const y=depth*ry;
-      const s=0.72+0.28*(depth+1)/2;
-      el.style.transform='translate3d('+x.toFixed(1)+'px,'+y.toFixed(1)+'px,0) scale('+s.toFixed(3)+')';
-      el.style.zIndex=depth>0?100+Math.round(depth*10):Math.round((depth+1)*10);
-      el.style.filter='brightness('+(0.55+0.45*(depth+1)/2).toFixed(2)+')';
+      const g=geom(i),f=fly[i],p=f.p;
+      const x=g.x+f.dx*p,y=g.y+f.dy*p,s=g.s*(1+(f.ds-1)*p);
+      el.style.transform='translate3d('+x.toFixed(1)+'px,'+y.toFixed(1)+'px,0) rotateX('+(f.rot*p).toFixed(1)+'deg) scale('+s.toFixed(3)+')';
+      el.style.zIndex=intro?200:(g.depth>0?100+Math.round(g.depth*10):Math.round((g.depth+1)*10));
+      el.style.filter='brightness('+(intro&&p>0?1:(0.55+0.45*(g.depth+1)/2)).toFixed(2)+')';
     });
   }
   function tick(now){
     const dt=Math.min(now-last,64)/1000;last=now;
-    if(!paused&&visible)angle+=speed*dt;
+    if(!paused&&visible&&!intro)angle+=speed*dt;
     place();
     raf=requestAnimationFrame(tick);
   }
+  const ease=t=>1-Math.pow(1-t,3);
+  const back=t=>{const c=1.4;return 1+(c+1)*Math.pow(t-1,3)+c*Math.pow(t-1,2);};
+  function tween(fn,ms,e){
+    return new Promise(res=>{
+      const t0=performance.now();
+      (function step(now){
+        const t=Math.min((now-t0)/ms,1);fn((e||ease)(t));
+        if(t<1)requestAnimationFrame(step);else res();
+      })(t0);
+    });
+  }
+  const wait=ms=>new Promise(r=>setTimeout(r,ms));
+  const TILT=56;
+  function camera(x,sc){page.style.transform='translateX('+x.toFixed(1)+'px) rotateX('+TILT+'deg) scale('+sc.toFixed(3)+')';}
+
+  async function runIntro(){
+    orbit.classList.add('is-intro');
+    items.forEach(el=>{el.style.opacity='0';});
+    // 1) a página do canal aparece e "deita"
+    await tween(t=>{page.style.opacity=t;page.style.transform='translateY('+((1-t)*40).toFixed(1)+'px) rotateX('+(TILT*t).toFixed(1)+'deg) scale('+(1-0.08*t).toFixed(3)+')';},900);
+    await wait(250);
+    let camX=0,camS=0.92;
+    for(let i=0;i<cards.length;i++){
+      const card=cards[i],el=items[i];
+      // 2) a câmera vai até o vídeo
+      const pr=page.getBoundingClientRect(),cr=card.getBoundingClientRect();
+      const toX=camX+((pr.left+pr.width/2)-(cr.left+cr.width/2))*0.6,toS=1.02;
+      const fromX=camX,fromS=camS;
+      await tween(t=>{camera(fromX+(toX-fromX)*t,fromS+(toS-fromS)*t);},520);
+      camX=toX;camS=toS;
+      // 3) o vídeo se levanta da página
+      await tween(t=>{card.style.transform='translateZ('+(30*t).toFixed(1)+'px) rotateX('+(-TILT*t).toFixed(1)+'deg)';},380);
+      // 4) e voa até o lugar dele na órbita
+      const r=card.querySelector('img').getBoundingClientRect(),orc=orbit.getBoundingClientRect(),g=geom(i);
+      const cx=orc.left+orc.width/2+g.x,cy=orc.top+orc.height/2+g.y;
+      fly[i]={dx:(r.left+r.width/2)-cx,dy:(r.top+r.height/2)-cy,ds:r.width/(el.offsetWidth*g.s),rot:-18,p:1};
+      card.style.visibility='hidden';el.style.opacity='1';
+      await tween(t=>{fly[i].p=1-t;},760,back);
+    }
+    // 5) a página some e fica só a órbita
+    orbit.classList.remove('is-intro');
+    await tween(t=>{page.style.opacity=1-t;page.style.transform='translateX('+(camX*(1-t)).toFixed(1)+'px) rotateX('+(TILT+20*t).toFixed(1)+'deg) translateZ('+(-160*t).toFixed(1)+'px) scale(.95)';},600);
+    stage.remove();
+    intro=false;last=performance.now();
+  }
+
   // Pausa ao passar o mouse ou tocar, para dar tempo de escolher a capa
   orbit.addEventListener('pointerenter',()=>{paused=true});
   orbit.addEventListener('pointerleave',()=>{paused=false});
@@ -659,11 +716,24 @@ window.addEventListener('load',()=>{ScrollTrigger.refresh();positionScribble();}
   orbit.addEventListener('focusout',()=>{paused=false});
   orbit.addEventListener('touchstart',()=>{paused=true},{passive:true});
   orbit.addEventListener('touchend',()=>{setTimeout(()=>{paused=false},2500)},{passive:true});
-  if('IntersectionObserver' in window){
-    const io=new IntersectionObserver(es=>{visible=es[0].isIntersecting},{threshold:0});
-    io.observe(orbit);
+
+  function finishNow(){ // se algo der errado, mostra a órbita pronta
+    intro=false;orbit.classList.remove('is-intro');stage&&stage.remove();
+    items.forEach((el,i)=>{el.style.opacity='1';fly[i].p=0;});
   }
-  reduce.addEventListener&&reduce.addEventListener('change',e=>{if(e.matches){cancelAnimationFrame(raf);orbit.classList.add('is-static');}});
+  if('IntersectionObserver' in window){
+    new IntersectionObserver(es=>{visible=es[0].isIntersecting},{threshold:0}).observe(orbit);
+    if(intro){
+      items.forEach(el=>{el.style.opacity='0';});
+      const startObs=new IntersectionObserver(es=>{
+        if(!es[0].isIntersecting)return;
+        startObs.disconnect();
+        runIntro().catch(finishNow);
+      },{threshold:0.45});
+      startObs.observe(orbit);
+    }
+  }else if(intro){finishNow();}
+  reduce.addEventListener&&reduce.addEventListener('change',e=>{if(e.matches){finishNow();cancelAnimationFrame(raf);orbit.classList.add('is-static');}});
   place();
   raf=requestAnimationFrame(tick);
 })();
