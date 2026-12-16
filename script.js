@@ -639,7 +639,7 @@ window.addEventListener('load',()=>{ScrollTrigger.refresh();positionScribble();}
   const reduce=window.matchMedia('(prefers-reduced-motion: reduce)');
   if(reduce.matches){orbit.classList.add('is-static');stage&&stage.remove();return;}
 
-  let landed=0,angle=-Math.PI/2,paused=false,visible=true,intro=!!(stage&&cards.length===items.length),last=performance.now(),raf=0;
+  let landed=0,angle=Math.PI/6,paused=false,visible=true,intro=!!(stage&&cards.length===items.length),last=performance.now(),raf=0;
   const speed=Math.PI*2/14; // uma volta a cada 14 s
   const fly=items.map(()=>({dx:0,dy:0,ds:1,rot:0,p:0}));
 
@@ -654,7 +654,7 @@ window.addEventListener('load',()=>{ScrollTrigger.refresh();positionScribble();}
       const g=geom(i),f=fly[i],p=f.p;
       const x=g.x+f.dx*p,y=g.y+f.dy*p,s=g.s*(1+(f.ds-1)*p),z=Math.sin(Math.PI*Math.min(1,(1-p)*1.6))*(f.lift||0);
       el.style.transform='translate3d('+x.toFixed(1)+'px,'+y.toFixed(1)+'px,'+z.toFixed(1)+'px) rotateX('+(f.rot*Math.pow(p,1.4)).toFixed(1)+'deg) scale('+s.toFixed(3)+')';
-      el.style.zIndex=p>0?200:(g.depth>0?100+Math.round(g.depth*10):Math.round((g.depth+1)*10));
+      el.style.zIndex=p>0?200:(g.depth>0?100+Math.round(g.depth*10):2+Math.round((g.depth+1)*10)); // sempre acima do print (z 0)
       el.style.filter='brightness('+(p>0?1:(0.55+0.45*(g.depth+1)/2)).toFixed(2)+')';
     });
   }
