@@ -626,8 +626,9 @@ window.addEventListener('load',()=>{ScrollTrigger.refresh();positionScribble();}
 })();
 
 // ---------- Vídeos do YouTube em órbita 3D (independente do GSAP) ----------
-// Entrada: um print real do canal (tema escuro) aparece de pé, deita e desce devagar
-// até cada vídeo; a capa sobe ainda deitada, fica reta e voa até a órbita.
+// Entrada: um print real do canal (tema escuro) aparece de pé, deita e desce até cada
+// vídeo; a capa sobe, vira de frente e voa até a órbita num movimento só, enquanto a
+// câmera já segue para o próximo vídeo.
 (function(){
   const orbit=document.querySelector('.orbit');
   if(!orbit)return;
@@ -651,8 +652,8 @@ window.addEventListener('load',()=>{ScrollTrigger.refresh();positionScribble();}
   function place(){
     items.forEach((el,i)=>{
       const g=geom(i),f=fly[i],p=f.p;
-      const x=g.x+f.dx*p,y=g.y+f.dy*p,s=g.s*(1+(f.ds-1)*p);
-      el.style.transform='translate3d('+x.toFixed(1)+'px,'+y.toFixed(1)+'px,0) rotateX('+(f.rot*p).toFixed(1)+'deg) scale('+s.toFixed(3)+')';
+      const x=g.x+f.dx*p,y=g.y+f.dy*p,s=g.s*(1+(f.ds-1)*p),z=Math.sin(Math.PI*Math.min(1,(1-p)*1.6))*(f.lift||0);
+      el.style.transform='translate3d('+x.toFixed(1)+'px,'+y.toFixed(1)+'px,'+z.toFixed(1)+'px) rotateX('+(f.rot*Math.pow(p,1.4)).toFixed(1)+'deg) scale('+s.toFixed(3)+')';
       el.style.zIndex=intro?200:(g.depth>0?100+Math.round(g.depth*10):Math.round((g.depth+1)*10));
       el.style.filter='brightness('+(intro&&p>0?1:(0.55+0.45*(g.depth+1)/2)).toFixed(2)+')';
     });
@@ -698,36 +699,30 @@ window.addEventListener('load',()=>{ScrollTrigger.refresh();positionScribble();}
     orbit.classList.add('is-intro');
     items.forEach(el=>{el.style.opacity='0';});
     const orc=orbit.getBoundingClientRect();
-    const tw=Math.min(orc.width*0.3,128); // largura da capa na tela quando a câmera chega nela
+    const tw=Math.min(orc.width*0.4,170); // câmera bem perto: a capa fica grande na tela
     // 1) o print do canal aparece de pé, mostrando o topo do canal
     const s0=Math.min(1,orc.width*0.9/page.offsetWidth);
-    const start={x:0,y:(page.offsetHeight*s0-orc.height)/2+10,tilt:0,s:s0};
-    cam=start;setCam(cam);
-    await tween(t=>{page.style.opacity=t;},500);
-    await wait(300);
+    cam={x:0,y:(page.offsetHeight*s0-orc.height)/2+10,tilt:0,s:s0};setCam(cam);
+    await tween(t=>{page.style.opacity=t;},400);
+    const flights=[];
     for(let i=0;i<cards.length;i++){
       const card=cards[i],el=items[i];
-      // 2) a página deita e desce devagar até o vídeo
+      // 2) a página deita e desce até o vídeo (na 1ª vez mais devagar; depois a câmera já vem andando)
       const from={...cam},to=aimAt(card,TILT,tw);
-      await tween(t=>{cam=lerpCam(from,to,t);setCam(cam);},i===0?2600:1900,smooth);
-      await wait(150);
-      // 3) a capa sobe da página, ainda deitada (mesma perspectiva)
-      card.classList.add('is-up');
-      await tween(t=>{card.style.transform='translateZ('+(40*t).toFixed(1)+'px)';},560);
-      // 4) depois ela gira até ficar reta, de frente
-      await tween(t=>{card.style.transform='translateZ(40px) rotateX('+(-TILT*t).toFixed(1)+'deg)';},600);
-      await wait(120);
-      // 5) e voa até o lugar dela na órbita
+      await tween(t=>{cam=lerpCam(from,to,t);setCam(cam);},i===0?1900:1050,smooth);
+      // 3) num movimento só: a capa sobe, vai virando de frente e voa até a órbita
       const r=card.querySelector('img').getBoundingClientRect(),oc=orbit.getBoundingClientRect(),g=geom(i);
       const cx=oc.left+oc.width/2+g.x,cy=oc.top+oc.height/2+g.y;
-      fly[i]={dx:(r.left+r.width/2)-cx,dy:(r.top+r.height/2)-cy,ds:r.width/(el.offsetWidth*g.s),rot:0,p:1};
+      fly[i]={dx:(r.left+r.width/2)-cx,dy:(r.top+r.height/2)-cy,ds:r.width/(el.offsetWidth*g.s),rot:cam.tilt,lift:90,p:1};
       card.style.visibility='hidden';el.style.opacity='1';
-      await tween(t=>{fly[i].p=1-t;},800,back);
+      flights.push(tween(t=>{fly[i].p=1-t;},1150,smooth));
+      // e a câmera já parte para o próximo vídeo enquanto esta capa sobe
     }
-    // 6) o print some e fica só a órbita
+    // 4) o print some enquanto a última capa entra na órbita
     orbit.classList.remove('is-intro');
     const end={...cam};
-    await tween(t=>{page.style.opacity=1-t;cam={x:end.x,y:end.y+80*t,tilt:TILT+12*t,s:end.s*(1-0.12*t)};setCam(cam);},700);
+    flights.push(tween(t=>{page.style.opacity=1-t;cam={x:end.x,y:end.y+60*t,tilt:TILT+10*t,s:end.s*(1-0.1*t)};setCam(cam);},800,smooth));
+    await Promise.all(flights);
     stage.remove();
     intro=false;last=performance.now();
   }
