@@ -640,7 +640,7 @@ window.addEventListener('load',()=>{ScrollTrigger.refresh();positionScribble();}
   if(reduce.matches){orbit.classList.add('is-static');stage&&stage.remove();return;}
 
   let landed=0,angle=Math.PI/6,paused=false,visible=true,intro=!!(stage&&cards.length===items.length),last=performance.now(),raf=0;
-  const speed=Math.PI*2/14; // uma volta a cada 14 s
+  const speed=Math.PI*2/14*1.2; // 20% mais rápido: uma volta a cada ~11,7 s
   const fly=items.map(()=>({dx:0,dy:0,ds:1,rot:0,p:0}));
 
   function geom(i){
